@@ -1,80 +1,76 @@
-# InventorModel
+<h1 align="center">InventorModel</h1>
 
-InventorModel is an open-source, AI-oriented parametric Part-modeling layer for **Autodesk Inventor 2023**.
+<p align="center">An AI-oriented parametric Part-modeling MCP server for Autodesk Inventor 2023 powered by the compact .ivmodel DSL.</p>
 
-It gives AI clients a small MCP tool surface and a compact `.ivmodel` DSL, then converts that DSL into native Inventor sketches, parameters, and features. The result is a normal editable `.ipt` model rather than a mesh or disposable generated artifact.
+<p align="center">
+  <a href="./README.md">English</a> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
-InventorModel is deliberately narrow: **Part modeling, MCP, and Skills only**. It does not embed a chat UI, model provider, Agent runtime, or Inventor Addin.
+<p align="center">
+  <img src="https://img.shields.io/badge/.NET-8.0-3776AB?style=flat-square" alt=".NET 8.0"> <img src="https://img.shields.io/badge/Platform-Windows%20x64-4B5563?style=flat-square" alt="Platform Windows x64"> <img src="https://img.shields.io/badge/Inventor-2023-4B5563?style=flat-square" alt="Autodesk Inventor 2023"> <img src="https://img.shields.io/badge/MCP-stdio-4F46E5?style=flat-square" alt="MCP stdio"> <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-22C55E?style=flat-square" alt="License: Apache-2.0"></a>
+</p>
 
-## Why InventorModel
+InventorModel gives external AI clients a small, coarse-grained Model Context Protocol (MCP) tool surface and a compact `.ivmodel` DSL, then compiles that DSL into native Autodesk Inventor sketches, parameters, and Part features. The output is a standard editable `.ipt` file rather than a mesh or disposable generated artifact.
 
-AI-driven CAD becomes slow and unreliable when the model must choose among dozens of low-level CAD tools and repeatedly round-trip through the LLM.
+The project is intentionally scoped to **Part modeling, MCP, and Skills only**. It does not bundle a chat UI, LLM provider, Agent runtime, or Inventor Addin.
 
-InventorModel keeps the AI-facing surface small:
+## Highlights
 
-- one compact modeling language: `.ivmodel`;
-- one persistent working Part per MCP session;
-- one canonical Skill package;
-- a small set of coarse-grained MCP tools;
-- deterministic inspection before visual verification;
-- native editable Inventor features.
+| Highlight | Why it matters |
+|---|---|
+| Compact `.ivmodel` DSL | Expresses parameters, sketches, constraints, and features in a single persistent representation instead of dozens of fragile low-level CAD tool calls. |
+| Native editable `.ipt` output | Creates real Inventor sketches, parameters, and Part features inside Inventor Transactions so failed operations roll back cleanly. |
+| Incremental session updates | Maintains one working Part per MCP session and picks the cheapest safe update path: no-op, parameter update, feature update, local structural rebuild, or same-document full rebuild. |
+| Deterministic + visual verification | Returns structured inspection (body count, envelope, sketch constraint state, feature health) from `build` and `modify`, followed by four-view PNG renders (`front`, `top`, `right`, `iso`). |
+| Canonical Skill package | Ships `Skills/inventor-model` so AI clients follow verified DSL syntax, tool ordering, topology-query rules, and retry discipline without guessing. |
 
-A typical model can be described once, built in one call, inspected deterministically, visually checked from four views, and then saved.
+## Architecture
 
-## Quick start
-
-### 1. Build
-
-Build requirements:
-
-- Windows x64
-- Autodesk Inventor 2023
-- .NET SDK
-- Autodesk Inventor Interop assemblies from the installed Inventor
-
-Build and run the default tests:
-
-```powershell
-.\build.ps1 -Clean
-```
-
-Run the real Inventor integration tests explicitly when validating document lifecycle or COM behavior:
-
-```powershell
-.\build.ps1 -Clean -RunInventorTests
-```
-
-The integration runner launches `Inventor.exe` directly when no active Inventor COM object exists, waits for Inventor to register in the Running Object Table, and then attaches to that visible instance. This avoids relying on COM class activation for process startup.
-
-`build.ps1` is intentionally a development build/test script. It does not run `dotnet publish` or package deployment artifacts.
-
-Default Inventor installation:
+InventorModel separates DSL parsing and planning from Autodesk Inventor COM execution behind a standalone `stdio` MCP server:
 
 ```text
-C:\Program Files\Autodesk\Inventor 2023
+┌────────────────────┐   reads    ┌────────────────────────┐
+│ External AI Client │───────────▶│ Skills/inventor-model  │
+└────────────────────┘            └────────────────────────┘
+          │
+          │ MCP (stdio)
+          ▼
+┌──────────────────────────────────────────────────────────┐
+│                 InventorModel.Mcp (.exe)                 │
+│     MCP handshake, tool dispatch, session management     │
+└────────────────────────────┬─────────────────────────────┘
+                             │
+              ┌──────────────┴──────────────┐
+              ▼                             ▼
+┌──────────────────────────┐  ┌────────────────────────────┐
+│    InventorModel.Core    │  │   InventorModel.Inventor   │
+│  DSL parser, validator,  │  │  COM session, sketches,    │
+│  diff, rebuild planner   │  │  features, inspect, render │
+└──────────────────────────┘  └─────────────┬──────────────┘
+                                            │
+                                            │ COM Interop
+                                            ▼
+                              ┌────────────────────────────┐
+                              │   Autodesk Inventor 2023   │
+                              │   (native editable .ipt)   │
+                              └────────────────────────────┘
 ```
 
-Override `InventorInstallRoot` or `InventorInteropPath` when Inventor is installed elsewhere.
+### Repository modules
 
-### 2. Configure an MCP client
+- `src/InventorModel.Core` — Inventor-independent DSL tokenizer/parser, expression evaluator, validator, semantic differ, local structural rebuild planner, workspace, and diagnostics.
+- `src/InventorModel.Inventor` — Autodesk Inventor COM integration, visible startup, working Part lifecycle, incremental updaters, transactions, inspection, geometry queries, and four-view rendering.
+- `src/InventorModel.Mcp` — Standalone MCP `stdio` server (`InventorModel.exe`) and the only runtime entry point.
+- `tests/InventorModel.Core.Tests` — Unit tests for parser, validator, semantic diff, and rebuild planning.
+- `tests/InventorModel.Inventor.Tests` — Opt-in integration tests validating live Inventor lifecycle and incremental updates.
 
-Point an MCP-compatible client to the generated executable:
+### Product boundary
 
-```json
-{
-  "mcpServers": {
-    "inventor-model": {
-      "command": "D:\\workspace\\inventor\\InventorModel\\bin\\x64\\Debug\\InventorModel.exe"
-    }
-  }
-}
-```
+Part modeling only. Assembly, Drawing, Sheet Metal, Frame, CAM, and Inventor Addin packaging are outside the current scope.
 
-Load the supplied `Skills/inventor-model` Skill package in the AI client.
+## Usage Example
 
-### 3. Build a model
-
-A minimal `.ivmodel` file:
+A minimal `.ivmodel` part definition from [examples/01_plate.ivmodel](./examples/01_plate.ivmodel):
 
 ```text
 part Plate
@@ -89,136 +85,9 @@ end
 extrude body from base depth thickness join
 ```
 
-The `build` tool validates the source, starts a visible Inventor instance when needed, creates the first working Part, and then synchronizes later models into that same Part. It automatically selects the cheapest safe strategy: no-op, parameter update, feature update, local structural rebuild, or same-document full rebuild.
+Submitting this model through the `build` MCP tool validates the source, attaches to or starts a visible Inventor 2023 instance, creates the session working Part, and returns a structured inspection summary.
 
-## Architecture
-
-```text
-External AI client
-      │
-      ├─ Skills/inventor-model
-      │
-      └─ InventorModel.exe
-                 │
-                 ▼
-            .ivmodel DSL
-                 │
-                 ▼
-       InventorModel.Core
-                 │
-                 ▼
-     InventorModel.Inventor
-                 │
-                 ▼
-      Autodesk Inventor 2023
-                 │
-                 ▼
-         editable native IPT
-```
-
-The current product boundary is:
-
-- Part modeling only;
-- one persistent model representation: `.ivmodel`;
-- one external runtime entry: MCP;
-- one canonical Skill package;
-- native Inventor output.
-
-Assembly, Drawing, Sheet Metal, Frame, CAM, and other Inventor domains are intentionally outside the current scope.
-
-## MCP tools
-
-| Tool | Purpose |
-| --- | --- |
-| `validate` | Optional dry-run validation of `.ivmodel` syntax and semantics |
-| `status` | Pure query: check whether Inventor is running and report the current session working Part without starting Inventor |
-| `start_inventor` | Explicitly start or attach to Inventor and make it visible without creating a document |
-| `new_part` | Explicitly create a new session working Part; use only when a genuinely new model is requested |
-| `build` | Synchronize a complete `.ivmodel` model into the session working Part using incremental update when safe |
-| `modify` | Apply a supported local edit to the working Part |
-| `inspect` | Inspect parameters, sketches, features, bounds, and model health |
-| `geometry` | Query bounded current edge/face topology for precise finishing |
-| `render` | Return front/top/right/isometric PNG verification views |
-| `save` | Save the working Part as a native IPT |
-
-Recommended workflow:
-
-```text
-build
-  │
-  ├─ inspection     returned automatically
-  ├─ geometry       only when exact current topology is required
-  ├─ render         final visual verification
-  ├─ modify/build   only when evidence requires a correction
-  └─ save
-```
-
-Identical builds are suppressed when the source has not changed. Parameter and supported feature changes update native Inventor objects in place. Structural changes rebuild only the dirty suffix when safe. Even the fallback full rebuild reuses the same session working document instead of creating retry Parts.
-
-## Skills
-
-The canonical Skill package is:
-
-```text
-Skills/
-└─ inventor-model/
-   ├─ SKILL.md
-   └─ references/
-      ├─ dsl.md
-      ├─ sketches.md
-      ├─ features.md
-      ├─ tools.md
-      ├─ verification.md
-      ├─ patterns.md
-      └─ strategy.md
-```
-
-The Skill describes:
-
-- supported DSL syntax;
-- modeling strategy;
-- efficient MCP call order;
-- topology-query rules;
-- deterministic verification gates;
-- four-view visual verification;
-- retry and repair discipline;
-- current capability boundaries.
-
-External AI clients should load the Skill instead of guessing InventorModel syntax or tool behavior.
-
-## Modeling capability
-
-### Sketches
-
-- point
-- line
-- circle
-- exact circular arc
-- ellipse
-- rectangle and centered rectangle
-- slot
-- polygon
-- spline
-- common geometric constraints
-- driving dimensions
-
-### Part features
-
-- extrude with positive, negative, or symmetric direction
-- revolve with global-axis or sketch-line axis
-- sweep
-- loft
-- drilled hole with positive or negative direction
-- selective fillet
-- selective chamfer
-- shell
-- rectangular pattern
-- circular pattern
-- mirror
-
-### Local edits
-
-The `modify` MCP tool accepts small conversational deltas:
+For small conversational edits against the active working Part, the `modify` tool accepts targeted deltas using the same in-place updater as incremental `build`:
 
 ```text
 set width = 120
@@ -230,146 +99,149 @@ unsuppress fillet1
 delete hole1
 ```
 
-`edit <feature> <property> <value>` uses the same safe in-place updater as incremental `build`. Unsupported topology-changing properties are rejected with a request to submit the complete target model through `build`.
+Additional verified `.ivmodel` examples are included in [examples/](./examples/): `01_plate.ivmodel`, `02_flange.ivmodel`, `03_shaft.ivmodel`, `04_bracket.ivmodel`, `05_sweep.ivmodel`, `06_loft.ivmodel`, `07_shell.ivmodel`, `08_constraints.ivmodel`, and `09_stepped_shaft.ivmodel`.
 
-Builds and local edits execute inside Inventor Transactions so failed operations can roll back cleanly.
+## Quick Install
 
-## Verification
+### Prerequisites
 
-`build` and `modify` return structured inspection directly. The summary includes:
+- Windows x64
+- Autodesk Inventor 2023 (with `Autodesk.Inventor.Interop.dll`)
+- .NET 8.0 SDK (`net8.0-windows`)
 
-- body count;
-- sketch and feature counts;
-- overall envelope;
-- parameters;
-- sketch constraint state;
-- feature health;
-- feature tree.
+### Build from source
 
-Use `geometry` only when current edge/face indexes are actually needed.
+Clone the repository and run the development build script (which restores, builds `x64`, and runs `InventorModel.Core.Tests`):
 
-Use `render` after deterministic checks pass. The default verification set is:
-
-```text
-front.png
-top.png
-right.png
-iso.png
+```powershell
+git clone https://github.com/zly258/InventorModel.git
+cd InventorModel
+.\build.ps1 -Clean
 ```
 
-The default render size is 640 px.
+To run the live Autodesk Inventor integration tests as well:
 
-## Workspace
-
-Writable MCP runtime data is kept under:
-
-```text
-%USERPROFILE%\Documents\InventorModel
-├─ Workspace
-└─ Logs
+```powershell
+.\build.ps1 -Clean -RunInventorTests
 ```
 
-Each MCP process creates an isolated session:
+The default Inventor installation path is `C:\Program Files\Autodesk\Inventor 2023`. If Inventor is installed elsewhere, override the environment variables before running `build.ps1`:
 
-```text
-Workspace\Sessions\YYYYMMDD\mcp-HHmmss-xxxxxxxx\
-├─ renders
-├─ scripts
-├─ output
-└─ temp
+```powershell
+$env:InventorInstallRoot = "D:\Program Files\Autodesk\Inventor 2023"
+$env:InventorInteropPath = "D:\Program Files\Autodesk\Inventor 2023\Bin\Public Assemblies\Autodesk.Inventor.Interop.dll"
+.\build.ps1 -Clean
 ```
 
-The effective `.ivmodel` source and intermediate artifacts stay inside the workspace. A final IPT is written elsewhere only when the MCP caller explicitly supplies a destination.
+Development build output is written to `bin\x64\<Configuration>\` (default `bin\x64\Debug\InventorModel.exe`). No Inventor Addin installation step is required.
 
-Runtime diagnostics are written to:
+## Quick Start
 
-```text
-%USERPROFILE%\Documents\InventorModel\Logs\runtime.log
+1. Register `InventorModel.exe` in your MCP-compatible AI client configuration (update the path to match your local build):
+
+```json
+{
+  "mcpServers": {
+    "inventor-model": {
+      "command": "C:\\path\\to\\InventorModel\\bin\\x64\\Debug\\InventorModel.exe"
+    }
+  }
+}
 ```
 
-## Repository layout
+2. Load the canonical Skill package from `Skills/inventor-model` in your AI client so it uses the verified `.ivmodel` grammar and MCP call sequence.
+
+3. Follow the standard modeling loop through MCP:
 
 ```text
-InventorModel
-├─ src
-│  ├─ InventorModel.Core
-│  ├─ InventorModel.Inventor
-│  └─ InventorModel.Mcp
-├─ Skills
-├─ examples
-├─ tests
-└─ docs
+build
+  ├─ inspect        (returned automatically by build and modify)
+  ├─ geometry       (only when exact current face/edge indexes are needed)
+  ├─ render         (four-view PNG verification: front, top, right, iso at 640 px)
+  ├─ modify / build (only when verification evidence requires a fix)
+  └─ save           (writes the native .ipt file)
 ```
 
-- **InventorModel.Core** — DSL, expressions, validation, workspace, and shared runtime infrastructure.
-- **InventorModel.Inventor** — native Inventor execution, inspection, and rendering.
-- **InventorModel.Mcp** — standalone MCP server and the only runtime entry point.
-- **InventorModel.Core.Tests** — parser, validator, semantic diff, and rebuild-planner tests.
-- **InventorModel.Inventor.Tests** — opt-in live Inventor lifecycle and incremental-update tests.
+## MCP Tools
 
-## Examples
+`InventorModel.Mcp` exposes 10 coarse-grained tools over MCP `stdio`:
 
-The repository includes representative `.ivmodel` examples for:
+| Tool | Purpose |
+|---|---|
+| `validate` | Dry-run validation of `.ivmodel` syntax and semantics without touching Inventor. |
+| `status` | Pure query reporting whether Inventor is running and the current session working Part without launching Inventor. |
+| `start_inventor` | Explicitly start or attach to a visible Autodesk Inventor instance without creating a document. |
+| `new_part` | Explicitly create a new session working Part when starting a genuinely new model. |
+| `build` | Synchronize a complete `.ivmodel` model into the session working Part using incremental updates when safe. |
+| `modify` | Apply a supported local delta (`set`, `edit`, `suppress`, `unsuppress`, `delete`) to the working Part. |
+| `inspect` | Inspect parameters, sketches, features, bounding envelope, sketch constraint state, and model health. |
+| `geometry` | Query bounded current edge/face topology indexes for precise finishing operations. |
+| `render` | Render `front.png`, `top.png`, `right.png`, and `iso.png` verification views (default 640 px). |
+| `save` | Save the active working Part as a native `.ipt` file. |
 
-1. plate
-2. flange
-3. shaft
-4. bracket
-5. sweep
-6. loft
-7. shell
-8. constrained sketch
-9. stepped shaft
+### Modeling capabilities
 
-## Build output
+- **Sketches**: point, line, circle, exact circular arc, ellipse, rectangle, centered rectangle, slot, polygon, spline, geometric constraints, and driving dimensions.
+- **Part features**: extrude (positive, negative, symmetric), revolve (global-axis or sketch-line axis), sweep, loft, drilled hole (positive or negative), selective fillet, selective chamfer, shell, rectangular pattern, circular pattern, and mirror.
 
-Normal development builds are written under:
+## Configuration and Workspace
+
+### Runtime workspace and logs
+
+Writable MCP runtime data is stored under `%USERPROFILE%\Documents\InventorModel`:
 
 ```text
-bin\x64\<Configuration>\
+%USERPROFILE%\Documents\InventorModel\
+├─ Workspace\
+│  └─ Sessions\
+│     └─ YYYYMMDD\
+│        └─ mcp-HHmmss-xxxxxxxx\
+│           ├─ renders\
+│           ├─ scripts\
+│           ├─ output\
+│           └─ temp\
+└─ Logs\
+   └─ runtime.log
 ```
 
-`build.ps1` does not publish, copy manifests, or package Skills. Publishing remains an explicit separate operation when a deployment build is actually needed.
+Effective `.ivmodel` sources and intermediate renders remain inside the isolated session folder. A final `.ipt` file is written outside the workspace only when the MCP caller provides an explicit destination path to `save`.
 
-There is no Inventor Addin installation step. Autodesk Inventor remains an external prerequisite.
+### Skill package structure
 
-## Design principles
+```text
+Skills/inventor-model/
+├─ SKILL.md
+├─ skill.manifest.json
+└─ references/
+   ├─ dsl.md
+   ├─ sketches.md
+   ├─ features.md
+   ├─ tools.md
+   ├─ verification.md
+   ├─ patterns.md
+   └─ strategy.md
+```
 
-- MCP and Skills only.
-- No Inventor Addin or embedded chat.
-- No duplicated model representation.
-- Native editable Inventor features.
-- One working Part per MCP session.
-- Small, stable, coarse-grained tool surface.
-- Deterministic inspection before visual verification.
-- Bounded topology queries.
-- No blind repeated rebuilds.
-- Explicit capability limits instead of fabricated geometry.
-- Complete diagnostics instead of silent failures.
+### Current limitations
 
-## Current limitations
-
-- Part modeling only.
-- Face/edge indexes are revision-local rather than persistent identities.
+- Part modeling only; no Assembly, Drawing, Sheet Metal, Frame, or CAM support.
+- Face and edge indexes are revision-local rather than persistent identities across structural rebuilds.
 - Arbitrary datum planes and axes beyond current base-axis and sketch-line support are limited.
 - Advanced hole variants and native thread features are not yet complete.
-- Complex structural edits may require a complete rebuild of the same working Part.
+- Complex structural edits may fall back to a full rebuild of the same session working Part.
 
 ## Documentation
 
-- [DSL](docs/DSL.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md)
-- [InventorModel Skill](Skills/inventor-model/SKILL.md)
+| Topic | What it covers | Link |
+|---|---|---|
+| DSL reference | `.ivmodel` syntax, expressions, sketches, constraints, and features | [docs/DSL.md](./docs/DSL.md) |
+| System architecture | Layer boundaries, execution model, and incremental rebuild design | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
+| Roadmap | Planned milestones and scope boundaries | [docs/ROADMAP.md](./docs/ROADMAP.md) |
+| AI Skill contract | Operating rules, tool ordering, and verification gates for AI clients | [Skills/inventor-model/SKILL.md](./Skills/inventor-model/SKILL.md) |
+| Sample models | Nine `.ivmodel` examples covering plates, shafts, sweeps, lofts, and shells | [examples/](./examples/) |
 
-## Open source and commercial use
+## License
 
-InventorModel is open source under the **Apache License 2.0**.
+InventorModel is licensed under the **Apache License 2.0**. Commercial use, modification, and redistribution are permitted under the license terms.
 
-Apache-2.0 permits commercial use, modification, and redistribution subject to its license terms. The open-source core can therefore be used in commercial engineering workflows and products.
-
-Commercial products, enterprise deployment, integration, support, custom modeling capabilities, and other services can be offered separately without changing the open-source status of InventorModel.
-
-See [LICENSE](LICENSE) for the complete terms.
-
-Copyright 2026 zly258.
+See [LICENSE](./LICENSE) for the full text. Copyright 2026 zly258.
