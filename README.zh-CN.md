@@ -28,32 +28,17 @@ InventorModel 为外部 AI 客户端提供精简、粗粒度的 Model Context Pr
 
 InventorModel 将 DSL 解析规划层与 Autodesk Inventor COM 执行层解耦，统一由独立的 `stdio` MCP 服务端对外暴露：
 
-```text
-┌────────────────────┐   reads    ┌────────────────────────┐
-│ External AI Client │───────────▶│ Skills/inventor-model  │
-└────────────────────┘            └────────────────────────┘
-          │
-          │ MCP (stdio)
-          ▼
-┌──────────────────────────────────────────────────────────┐
-│                 InventorModel.Mcp (.exe)                 │
-│     MCP handshake, tool dispatch, session management     │
-└────────────────────────────┬─────────────────────────────┘
-                             │
-              ┌──────────────┴──────────────┐
-              ▼                             ▼
-┌──────────────────────────┐  ┌────────────────────────────┐
-│    InventorModel.Core    │  │   InventorModel.Inventor   │
-│  DSL parser, validator,  │  │  COM session, sketches,    │
-│  diff, rebuild planner   │  │  features, inspect, render │
-└──────────────────────────┘  └─────────────┬──────────────┘
-                                            │
-                                            │ COM Interop
-                                            ▼
-                              ┌────────────────────────────┐
-                              │   Autodesk Inventor 2023   │
-                              │   (native editable .ipt)   │
-                              └────────────────────────────┘
+```mermaid
+flowchart TB
+    AI["外部 AI Agent + Skills"]
+    MCP["InventorModel.Mcp"]
+    Core["Core：DSL、校验、差异"]
+    Interop["Inventor：COM 与特征"]
+    Native["Inventor 2023 / 可编辑 IPT"]
+    AI --> MCP
+    MCP --> Core
+    Core --> Interop
+    Interop --> Native
 ```
 
 ### 仓库模块

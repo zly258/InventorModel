@@ -28,32 +28,17 @@ The project is intentionally scoped to **Part modeling, MCP, and Skills only**. 
 
 InventorModel separates DSL parsing and planning from Autodesk Inventor COM execution behind a standalone `stdio` MCP server:
 
-```text
-┌────────────────────┐   reads    ┌────────────────────────┐
-│ External AI Client │───────────▶│ Skills/inventor-model  │
-└────────────────────┘            └────────────────────────┘
-          │
-          │ MCP (stdio)
-          ▼
-┌──────────────────────────────────────────────────────────┐
-│                 InventorModel.Mcp (.exe)                 │
-│     MCP handshake, tool dispatch, session management     │
-└────────────────────────────┬─────────────────────────────┘
-                             │
-              ┌──────────────┴──────────────┐
-              ▼                             ▼
-┌──────────────────────────┐  ┌────────────────────────────┐
-│    InventorModel.Core    │  │   InventorModel.Inventor   │
-│  DSL parser, validator,  │  │  COM session, sketches,    │
-│  diff, rebuild planner   │  │  features, inspect, render │
-└──────────────────────────┘  └─────────────┬──────────────┘
-                                            │
-                                            │ COM Interop
-                                            ▼
-                              ┌────────────────────────────┐
-                              │   Autodesk Inventor 2023   │
-                              │   (native editable .ipt)   │
-                              └────────────────────────────┘
+```mermaid
+flowchart TB
+    AI["External AI agent + Skills"]
+    MCP["InventorModel.Mcp"]
+    Core["Core: DSL, validation, diff"]
+    Interop["Inventor: COM and features"]
+    Native["Inventor 2023 / editable IPT"]
+    AI --> MCP
+    MCP --> Core
+    Core --> Interop
+    Interop --> Native
 ```
 
 ### Repository modules
