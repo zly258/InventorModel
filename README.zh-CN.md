@@ -1,6 +1,6 @@
 <h1 align="center">InventorModel</h1>
 
-<p align="center">面向 AI 客户端的 Autodesk Inventor 2023 参数化零件建模 MCP 服务端，基于精简的 .ivmodel DSL。</p>
+<p align="center"><b>让外部 AI Agent 通过 MCP 和精简 DSL 创建 Autodesk Inventor 原生参数化零件：输出可编辑 IPT，而不是一次性网格。</b></p>
 
 <p align="center">
   <a href="./README.md">English</a> | <a href="./README.zh-CN.md">简体中文</a>

@@ -1,6 +1,6 @@
 <h1 align="center">InventorModel</h1>
 
-<p align="center">An AI-oriented parametric Part-modeling MCP server for Autodesk Inventor 2023 powered by the compact .ivmodel DSL.</p>
+<p align="center"><b>Turn AI-generated .ivmodel descriptions into native, editable Inventor IPT parts using MCP, persistent parameters, sketches and features rather than disposable meshes.</b></p>
 
 <p align="center">
   <a href="./README.md">English</a> | <a href="./README.zh-CN.md">简体中文</a>
